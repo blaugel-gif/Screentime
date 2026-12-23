@@ -33,12 +33,17 @@ data class Status(
     val locked: Boolean,
 )
 
-data class DayLimit(val day: Int, val allowed: Boolean, val secs: Int)
+/** Regel für einen Wochentag: Tageslimit und erlaubte Uhrzeit ([fromHour] bis [toHour], volle Stunden) */
+data class DayLimit(
+    val day: Int,
+    val allowed: Boolean,
+    val secs: Int,
+    val fromHour: Int,
+    val toHour: Int,
+)
 
 data class LimitsEdit(
     val days: List<DayLimit>,
-    val fromHour: Int,
-    val toHour: Int,
     val lockout: String,
     val ptEnabled: Boolean,
     val ptSecs: Int,
@@ -46,13 +51,17 @@ data class LimitsEdit(
     companion object {
         fun from(s: Status): LimitsEdit {
             val days = (1..7).map { d ->
-                DayLimit(d, s.limits.containsKey(d), s.limits[d] ?: (105 * 60))
+                val hours = s.hours[d].orEmpty()
+                DayLimit(
+                    day = d,
+                    allowed = s.limits.containsKey(d),
+                    secs = s.limits[d] ?: (105 * 60),
+                    fromHour = hours.minOrNull() ?: 0,
+                    toHour = (hours.maxOrNull() ?: 23) + 1,
+                )
             }
-            val hours = (1..7).mapNotNull { s.hours[it] }.firstOrNull { it.isNotEmpty() }.orEmpty()
             return LimitsEdit(
                 days = days,
-                fromHour = hours.minOrNull() ?: 0,
-                toHour = (hours.maxOrNull() ?: 23) + 1,
                 lockout = s.lockout,
                 ptEnabled = s.ptEnabled,
                 ptSecs = s.ptLimits.values.firstOrNull() ?: 3600,
@@ -64,10 +73,10 @@ data class LimitsEdit(
 /** Spricht per SSH mit screentime-ctl auf dem PC. Alle Funktionen blockieren (im IO-Thread aufrufen). */
 class Api(val store: Store) {
 
-    private fun call(args: String): JSONObject {
+    private fun call(args: String, timeoutMs: Int = 20_000): JSONObject {
         val c = store.conn()
         if (!c.complete) throw ApiException("Bitte zuerst unter „Einstellungen“ die Verbindung zum PC eintragen.")
-        val r = Ssh.exec(c, "sudo -n /usr/local/sbin/screentime-ctl $args")
+        val r = Ssh.exec(c, "sudo -n /usr/local/sbin/screentime-ctl $args", timeoutMs)
         if (c.hostKey.isBlank() && r.hostKey != null) store.hostKey = r.hostKey
 
         val line = r.out.lines().lastOrNull { it.trim().startsWith("{") }?.trim()
@@ -108,12 +117,24 @@ class Api(val store: Store) {
     fun saveLimits(e: LimitsEdit) {
         val days = JSONObject()
         e.days.filter { it.allowed }.forEach { days.put(it.day.toString(), it.secs) }
+        val hours = JSONObject()
+        e.days.forEach {
+            hours.put(it.day.toString(), JSONObject().put("from", it.fromHour).put("to", it.toHour))
+        }
         val j = JSONObject()
             .put("days", days)
-            .put("hours", JSONObject().put("from", e.fromHour).put("to", e.toHour))
+            .put("hours", hours)
             .put("lockout", e.lockout)
             .put("playtime", JSONObject().put("enabled", e.ptEnabled).put("seconds", e.ptSecs))
-        call("limits ${b64(j.toString())}")
+        try {
+            call("limits ${b64(j.toString())}", timeoutMs = 60_000)
+        } catch (ex: ApiException) {
+            // PC-Programm vor Version 4 kennt nur eine Uhrzeit für alle Tage
+            if (ex.message == "Ungültige Uhrzeiten") throw ApiException(
+                "Der PC kennt Uhrzeiten pro Wochentag noch nicht. Bitte das Installationsskript auf dem PC erneut ausführen."
+            )
+            throw ex
+        }
     }
 
     fun saveApps(apps: List<TrackedApp>) {

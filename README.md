@@ -8,7 +8,7 @@ sehen und steuern – über [Timekpr-nExT](https://launchpad.net/timekpr-next).
 - PC sofort sperren und wieder entsperren
 - Kind rufen: Nachricht mit Ton auf dem PC-Bildschirm
 - Sprachanruf zum PC: Mikrofon und Lautsprecher des PCs, das Kind nimmt per Klick an
-- Tageslimits je Wochentag, erlaubte Uhrzeiten und Sperrart ändern
+- Tageslimits und erlaubte Uhrzeiten je Wochentag sowie die Sperrart ändern
 - Spielzeit-Limit für ausgewählte Programme (z. B. Minecraft, Steam)
 - Nutzungszeit pro Programm (heute / letzte 7 Tage)
 
@@ -61,7 +61,7 @@ Updates: einfach den Link oben erneut öffnen und drüberinstallieren.
 | Reiter | Inhalt |
 |---|---|
 | **Heute** | Restzeit, Sofort sperren/entsperren, Rufen, Bonus (+15/+30/+60, −15, eigene Minuten), Für heute beenden, Spielzeit, Nutzung pro Programm |
-| **Limits** | Zeit pro Wochentag, erlaubte Uhrzeit, Spielzeit-Limit, was bei Zeitablauf passiert |
+| **Limits** | Zeit und erlaubte Uhrzeit pro Wochentag, Spielzeit-Limit, was bei Zeitablauf passiert |
 | **Programme** | Welche Programme erfasst werden und welche als „Spiel“ zählen |
 | **Einstellungen** | Verbindung, PC-Schlüssel |
 
