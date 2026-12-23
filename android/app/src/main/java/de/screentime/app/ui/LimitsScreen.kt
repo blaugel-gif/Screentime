@@ -1,5 +1,6 @@
 package de.screentime.app.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import de.screentime.app.data.DayLimit
 import de.screentime.app.data.LimitsEdit
 
 private const val STEP = 15 * 60
@@ -44,6 +46,7 @@ fun LimitsScreen(state: AppState) {
         return
     }
     var edit by remember(s) { mutableStateOf(LimitsEdit.from(s)) }
+    var openDay by remember { mutableStateOf(0) }
     val changed = edit != LimitsEdit.from(s)
 
     Column(
@@ -84,26 +87,60 @@ fun LimitsScreen(state: AppState) {
         }
 
         Section("Erlaubte Uhrzeit") {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("von", Modifier.weight(1f))
-                Stepper(
-                    value = "%02d:00".format(edit.fromHour),
-                    onMinus = { edit = edit.copy(fromHour = (edit.fromHour - 1).coerceAtLeast(0)) },
-                    onPlus = { edit = edit.copy(fromHour = (edit.fromHour + 1).coerceAtMost(edit.toHour - 1)) },
-                )
-            }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("bis", Modifier.weight(1f))
-                Stepper(
-                    value = "%02d:00".format(edit.toHour),
-                    onMinus = { edit = edit.copy(toHour = (edit.toHour - 1).coerceAtLeast(edit.fromHour + 1)) },
-                    onPlus = { edit = edit.copy(toHour = (edit.toHour + 1).coerceAtMost(24)) },
-                )
-            }
             Text(
-                "Gilt für alle Tage. Außerhalb dieser Zeit ist keine Anmeldung möglich.",
+                "Tag antippen zum Ändern. Außerhalb dieser Zeit ist keine Anmeldung möglich.",
                 style = MaterialTheme.typography.bodySmall,
             )
+            edit.days.forEachIndexed { i, d ->
+                val open = openDay == d.day
+                fun set(n: DayLimit) {
+                    edit = edit.copy(days = edit.days.toMutableList().also { it[i] = n })
+                }
+                Row(
+                    Modifier.fillMaxWidth()
+                        .clickable(enabled = d.allowed, role = Role.Button) { openDay = if (open) 0 else d.day }
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(DAY_NAMES[d.day - 1], Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        if (d.allowed) "%02d:00 – %02d:00".format(d.fromHour, d.toHour) else "gesperrt",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = if (open) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                if (open && d.allowed) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("von", Modifier.weight(1f))
+                        Stepper(
+                            value = "%02d:00".format(d.fromHour),
+                            onMinus = { set(d.copy(fromHour = (d.fromHour - 1).coerceAtLeast(0))) },
+                            onPlus = { set(d.copy(fromHour = (d.fromHour + 1).coerceAtMost(d.toHour - 1))) },
+                        )
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("bis", Modifier.weight(1f))
+                        Stepper(
+                            value = "%02d:00".format(d.toHour),
+                            onMinus = { set(d.copy(toHour = (d.toHour - 1).coerceAtLeast(d.fromHour + 1))) },
+                            onPlus = { set(d.copy(toHour = (d.toHour + 1).coerceAtMost(24))) },
+                        )
+                    }
+                    val copyTo = { range: IntRange ->
+                        edit = edit.copy(days = edit.days.map {
+                            if (it.day in range) it.copy(fromHour = d.fromHour, toHour = d.toHour) else it
+                        })
+                    }
+                    Row {
+                        if (d.day <= 5) {
+                            TextButton(onClick = { copyTo(1..5) }) { Text("Für Mo–Fr") }
+                        } else {
+                            TextButton(onClick = { copyTo(6..7) }) { Text("Für Sa–So") }
+                        }
+                        TextButton(onClick = { copyTo(1..7) }) { Text("Für alle Tage") }
+                    }
+                }
+            }
         }
 
         Section("Spielzeit (Zusatz-Limit)") {
